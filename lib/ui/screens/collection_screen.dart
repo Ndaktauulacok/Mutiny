@@ -629,14 +629,14 @@ class _AddSongsView extends StatefulWidget {
 }
 
 class _AddSongsViewState extends State<_AddSongsView> {
-  final _api = AudiusApi();
+  final _api = Catalog();
   Timer? _debounce;
   String _query = '';
   late Future<List<Track>> _future = _suggestions();
 
   Future<List<Track>> _suggestions() {
     final genres = widget.playlist.tracks.map((t) => t.genre).whereType<String>().where(AudiusApi.genres.contains).toList();
-    return _api.trending(genre: genres.isEmpty ? null : genres.first, limit: 30);
+    return _api.genreTracks(genres.isEmpty ? 'Pop' : genres.first, limit: 30);
   }
 
   @override
