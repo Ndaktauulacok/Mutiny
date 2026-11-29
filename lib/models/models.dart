@@ -1,7 +1,7 @@
 /// Core data types shared by every screen.
 library;
 
-enum TrackSource { audius, radio, local }
+enum TrackSource { audius, radio, local, saavn }
 
 class Track {
   final String id;
