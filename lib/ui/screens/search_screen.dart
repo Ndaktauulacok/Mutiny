@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/models.dart';
+import '../../services/audius_api.dart';
 import '../../services/catalog.dart';
 import '../../services/library_store.dart';
 import '../../services/player_controller.dart';
