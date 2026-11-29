@@ -177,6 +177,7 @@ IconData _iconFor(Track t) => switch (t.source) {
       TrackSource.radio => Icons.radio_rounded,
       TrackSource.local => Icons.audio_file_rounded,
       TrackSource.audius => Icons.music_note_rounded,
+      TrackSource.saavn => Icons.music_note_rounded,
     };
 
 class _LiveDot extends StatelessWidget {
