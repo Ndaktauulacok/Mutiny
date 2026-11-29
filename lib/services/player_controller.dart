@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/models.dart';
 import 'audius_api.dart';
+import 'saavn_api.dart';
 import 'library_store.dart';
 
 enum RepeatState { off, all, one }
@@ -209,8 +210,16 @@ class PlayerController extends ChangeNotifier {
       if (tracks.length == 1 && tracks.first.isLive && player.loopMode == LoopMode.one) {
         await player.setLoopMode(LoopMode.off);
       }
+      final fresh = await Future.wait(order.map((t) async {
+        if (t.source != TrackSource.saavn) return t;
+        try {
+          return await SaavnApi().trackById(t.id) ?? t;
+        } catch (_) {
+          return t;
+        }
+      }));
       final load = player.setAudioSources(
-        order.map(sourceFor).toList(),
+        fresh.map(sourceFor).toList(),
         initialIndex: start,
         preload: false,
       );
