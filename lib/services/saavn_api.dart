@@ -129,7 +129,7 @@ class SaavnApi {
   }
 
   static Artist parseArtist(Map<String, dynamic> a) => Artist(
-        id: '${a['id']}',
+       id: 'saavn:${a['id']}',
         name: a['name'] as String? ?? 'Artist',
         avatarUrl: _art(a['image'], prefer: 500),
         followers: (a['followerCount'] as num?)?.toInt() ?? 0,
@@ -137,7 +137,7 @@ class SaavnApi {
       );
 
   static Collection parsePlaylist(Map<String, dynamic> p) => Collection(
-        id: '${p['id']}',
+        id: 'saavn:${p['id']}',
         title: p['name'] as String? ?? 'Playlist',
         subtitle: p['subtitle'] as String? ?? 'JioSaavn',
         artworkUrl: _art(p['image'], prefer: 500),
