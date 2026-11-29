@@ -83,7 +83,7 @@ static Future<List<Track>> _playlistTracks(String id) => id.startsWith('saavn:')
         title: genre,
         subtitle: 'Trending this week',
         cover: LiquidCover(index: index ?? genre.hashCode.abs() % 50, color: genreColor(genre), label: genre),
-        load: () => AudiusApi().trending(genre: genre, limit: 50),
+        load: () => Catalog().genreTracks(genre, limit: 50),
         playContext: PlayContext(type: PlayContextType.genre, id: genre, title: genre, subtitle: 'Genre', data: {'index': index}),
       );
 
