@@ -67,8 +67,13 @@ class SaavnApi {
 
   Future<List<Track>> playlistTracks(String playlistId) async =>
       parseTracks((await _get('/api/playlists', {'id': playlistId}))['songs']);
-
-  static List<Track> parseTracks(dynamic songs) => songs is List
+  Future<Track?> trackById(String id) async {
+    final data = await _get('/api/songs/$id');
+    final songs = data['songs'];
+    if (songs is! List || songs.isEmpty) return null;
+    return parseTrack(Map<String, dynamic>.from(songs.first as Map));
+  }
+ static List<Track> parseTracks(dynamic songs) => songs is List
       ? songs
           .whereType<Map>()
           .map((s) => parseTrack(Map<String, dynamic>.from(s)))
