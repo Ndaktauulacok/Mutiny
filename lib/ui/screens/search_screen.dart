@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/models.dart';
-import '../../services/audius_api.dart';
+import '../../services/catalog.dart';
 import '../../services/library_store.dart';
 import '../../services/player_controller.dart';
 import '../../services/radio_api.dart';
@@ -26,7 +26,7 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final _ctrl = TextEditingController();
   final _focus = FocusNode();
-  final _audius = AudiusApi();
+ final _catalog = Catalog();
   final _radio = RadioApi();
   Timer? _debounce;
   String _query = '';
@@ -64,9 +64,9 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() {
       _query = q;
       if (q.isEmpty) return;
-      _songs = _audius.searchTracks(q);
-      _artists = _audius.searchArtists(q);
-      _playlists = _audius.searchPlaylists(q);
+      _songs = _catalog.searchTracks(q);
+      _artists = _catalog.searchArtists(q);
+      _playlists = _catalog.searchPlaylists(q);
       _stations = _radio.search(q);
     });
   }
