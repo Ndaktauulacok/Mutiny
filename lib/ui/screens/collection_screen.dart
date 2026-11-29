@@ -8,6 +8,8 @@ import 'package:provider/provider.dart';
 
 import '../../models/models.dart';
 import '../../services/audius_api.dart';
+import '../../services/catalog.dart';
+import '../../services/saavn_api.dart';
 import '../../services/library_store.dart';
 import '../../services/player_controller.dart';
 import '../effects.dart';
@@ -33,13 +35,21 @@ class CollectionScreen extends StatefulWidget {
     this.collection,
     this.playContext,
   });
+  
+static Future<List<Track>> _playlistTracks(String id) => id.startsWith('saavn:')
+      ? SaavnApi().playlistTracks(id.substring(6))
+      : AudiusApi().playlistTracks(id);
 
+  static Future<List<Track>> _artistTracks(String id) => id.startsWith('saavn:')
+      ? SaavnApi().artistTracks(id.substring(6))
+      : AudiusApi().artistTracks(id);
+  
   factory CollectionScreen.remote(Collection c) => CollectionScreen._(
         kind: CollectionKind.remote,
         title: c.title,
         subtitle: c.subtitle.isEmpty ? 'Playlist' : 'Playlist · ${c.subtitle}',
         artworkUrl: c.artworkUrl,
-        load: () => AudiusApi().playlistTracks(c.id),
+        load: () => _playlistTracks(c.id),
         collection: c,
         playContext: PlayContext(
           type: PlayContextType.remote,
@@ -56,7 +66,7 @@ class CollectionScreen extends StatefulWidget {
         title: artist.name,
         subtitle: artist.followers > 0 ? '${compactNumber(artist.followers)} followers' : 'Artist',
         artworkUrl: artist.avatarUrl,
-        load: () => AudiusApi().artistTracks(artist.id),
+       load: () => _artistTracks(artist.id),
         artist: artist,
         playContext: PlayContext(
           type: PlayContextType.artist,
