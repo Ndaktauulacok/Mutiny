@@ -2,11 +2,13 @@
   "name": "mutiny-yt",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=20" },
   "scripts": { "start": "node src/index.js" },
   "dependencies": {
     "youtubei.js": "^14.0.0",
     "bgutils-js": "^4.0.3",
-    "jsdom": "^26.0.0",
+   "express": "^4.21.2",
+    "express-rate-limit": "^7.4.1"
     "express": "^4.21.2"
   }
 }
