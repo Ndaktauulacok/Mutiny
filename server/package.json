@@ -1,0 +1,12 @@
+{
+  "name": "mutiny-yt",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node src/index.js" },
+  "dependencies": {
+    "youtubei.js": "^14.0.0",
+    "bgutils-js": "^4.0.3",
+    "jsdom": "^26.0.0",
+    "express": "^4.21.2"
+  }
+}
