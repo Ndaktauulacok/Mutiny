@@ -7,7 +7,7 @@ import '../models/models.dart';
 /// JioSaavn through the community saavn.dev API (https://saavn.dev).
 /// No key. 320 kbps AAC straight from the JioSaavn CDN.
 class SaavnApi {
-  static const _hosts = ['https://saavn.sumit.co'];
+  static const _hosts = ['https://saavn.sumit.co', 'https://saavn.dev'];
 
   final http.Client _client;
   SaavnApi([http.Client? client]) : _client = client ?? http.Client();
