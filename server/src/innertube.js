@@ -1,4 +1,6 @@
-import { Innertube } from 'youtubei.js';
+import { Innertube, Platform } from 'youtubei.js';
+
+Platform.shim.eval = async (d) => new Function(d.output)();
 
 // ANDROID_VR and IOS still hand out audio without a PO token.
 const CLIENTS = ['ANDROID_VR', 'IOS', 'TVHTML5_SIMPLY_EMBEDDED_PLAYER', 'WEB'];
