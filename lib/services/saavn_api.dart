@@ -12,19 +12,23 @@ class SaavnApi {
   final http.Client _client;
   SaavnApi([http.Client? client]) : _client = client ?? http.Client();
 
-  Future<Map<String, dynamic>> _get(String path, [Map<String, String> query = const {}]) async {
+  /// Accepts both "456323" and "saavn:456323".
+  static String _bare(String id) => id.startsWith('saavn:') ? id.substring(6) : id;
+
+  /// Some endpoints answer with a Map, /api/songs answers with a List.
+  Future<dynamic> _raw(String path, [Map<String, String> query = const {}]) async {
     Object? last;
     for (final host in _hosts) {
       try {
         final uri = Uri.parse('$host$path').replace(queryParameters: query);
-        final res = await _client.get(uri).timeout(const Duration(seconds: 12));
+        final res = await _client.get(uri).timeout(const Duration(seconds: 15));
         if (res.statusCode != 200) {
           last = 'HTTP ${res.statusCode}';
           continue;
         }
         final body = jsonDecode(res.body);
-        if (body is Map && body['success'] == true && body['data'] is Map) {
-          return Map<String, dynamic>.from(body['data'] as Map);
+        if (body is Map && body['success'] == true && body['data'] != null) {
+          return body['data'];
         }
         last = 'bad payload';
       } catch (e) {
@@ -32,6 +36,12 @@ class SaavnApi {
       }
     }
     throw SaavnException('Saavn unavailable ($last)');
+  }
+
+  Future<Map<String, dynamic>> _get(String path, [Map<String, String> query = const {}]) async {
+    final data = await _raw(path, query);
+    if (data is Map) return Map<String, dynamic>.from(data);
+    throw SaavnException('Saavn unexpected payload');
   }
 
   Future<List<dynamic>> _results(String path, Map<String, String> query) async {
@@ -60,20 +70,22 @@ class SaavnApi {
           .toList();
 
   Future<List<Track>> albumTracks(String albumId) async =>
-      parseTracks((await _get('/api/albums', {'id': albumId}))['songs']);
+      parseTracks((await _get('/api/albums', {'id': _bare(albumId)}))['songs']);
 
-  Future<List<Track>> artistTracks(String artistId) async =>
-      parseTracks((await _get('/api/artists/$artistId/songs'))['songs']);
+  Future<List<Track>> artistTracks(String artistId, {int limit = 50}) async =>
+      parseTracks((await _get('/api/artists/${_bare(artistId)}/songs', {'limit': '$limit'}))['songs']);
 
   Future<List<Track>> playlistTracks(String playlistId) async =>
-      parseTracks((await _get('/api/playlists', {'id': playlistId}))['songs']);
+      parseTracks((await _get('/api/playlists', {'id': _bare(playlistId)}))['songs']);
+
   Future<Track?> trackById(String id) async {
-    final data = await _get('/api/songs/$id');
-    final songs = data['songs'];
-    if (songs is! List || songs.isEmpty) return null;
-    return parseTrack(Map<String, dynamic>.from(songs.first as Map));
+    final data = await _raw('/api/songs/${_bare(id)}');
+    final first = data is List ? (data.isEmpty ? null : data.first) : (data is Map ? data : null);
+    if (first is! Map) return null;
+    return parseTrack(Map<String, dynamic>.from(first));
   }
- static List<Track> parseTracks(dynamic songs) => songs is List
+
+  static List<Track> parseTracks(dynamic songs) => songs is List
       ? songs
           .whereType<Map>()
           .map((s) => parseTrack(Map<String, dynamic>.from(s)))
@@ -115,13 +127,14 @@ class SaavnApi {
     final uri = _bestUrl(s['downloadUrl']);
     if (uri == null) return null;
     final primary = s['artists'] is Map ? (s['artists'] as Map)['primary'] : null;
-    final names = primary is List
-        ? primary.whereType<Map>().map((a) => a['name']).whereType<String>().toList()
-        : const <String>[];
+    final primaryList = primary is List ? primary.whereType<Map>().toList() : const <Map>[];
+    final names = primaryList.map((a) => a['name']).whereType<String>().toList();
+    final primaryId = primaryList.isEmpty ? null : primaryList.first['id'] as String?;
     return Track(
       id: '${s['id']}',
       title: (s['name'] as String?)?.trim() ?? 'Untitled',
       artist: names.isEmpty ? 'Unknown artist' : names.join(', '),
+      artistId: primaryId == null ? null : 'saavn:$primaryId',
       artworkUrl: _art(s['image'], prefer: 150),
       artworkLargeUrl: _art(s['image']),
       durationSec: (s['duration'] as num?)?.toInt(),
@@ -134,7 +147,7 @@ class SaavnApi {
   }
 
   static Artist parseArtist(Map<String, dynamic> a) => Artist(
-       id: 'saavn:${a['id']}',
+        id: 'saavn:${a['id']}',
         name: a['name'] as String? ?? 'Artist',
         avatarUrl: _art(a['image'], prefer: 500),
         followers: (a['followerCount'] as num?)?.toInt() ?? 0,
