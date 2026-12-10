@@ -1,78 +1,76 @@
-import { Innertube, Platform, UniversalCache } from 'youtubei.js';
-import { BotGuardClient } from 'bgutils-js/botguard';
-import { WebPoMinter } from 'bgutils-js/webpo';
-import { buildURL, getHeaders, USER_AGENT } from 'bgutils-js/utils';
-import { JSDOM } from 'jsdom';
+import { Innertube } from 'youtubei.js';
 
-Platform.shim.eval = async (d) => new Function(d.output)();
+// ANDROID_VR and IOS still hand out audio without a PO token.
+const CLIENTS = ['ANDROID_VR', 'IOS', 'TVHTML5_SIMPLY_EMBEDDED_PLAYER', 'WEB'];
+const UA_FALLBACK =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
-let yt, minter, minterAt = 0;
-const TTL_M = 6 * 60 * 60 * 1000;
-
-export async function session() {
-  if (!yt) yt = await Innertube.create({ cache: new UniversalCache(true), retrieve_player: true });
-  return yt;
-}
-
-async function getMinter() {
-  if (minter && Date.now() - minterAt < TTL_M) return minter;
-  const y = await session();
-  const dom = new JSDOM('<!DOCTYPE html><html><head></head><body></body></html>', { url: 'https://www.youtube.com', userAgent: USER_AGENT });
-  Object.assign(globalThis, { window: dom.window, document: dom.window.document, location: dom.window.location });
-  const ch = await y.getAttestationChallenge('ENGAGEMENT_TYPE_UNBOUND');
-  if (!ch?.bg_challenge) throw new Error('no challenge');
-  const js = await (await fetch(`https:${ch.bg_challenge.interpreter_url.private_do_not_access_or_else_trusted_resource_url_wrapped_value}`)).text();
-  new Function(js)();
-  const bg = await BotGuardClient.create({ program: ch.bg_challenge.program, globalName: ch.bg_challenge.global_name, globalObject: globalThis });
-  const out = [];
-  const res = await bg.snapshot({ webPoSignalOutput: out });
-  const it = await fetch(buildURL('GenerateIT', true), { method: 'POST', headers: getHeaders(), body: JSON.stringify(['O43z0dpjhgX20SCx4KAo', res]) });
-  const [integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken] = await it.json();
-  minter = await WebPoMinter.create({ integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken }, out);
-  minterAt = Date.now();
-  return minter;
-}
-
-const CLIENTS = ['YTMUSIC', 'ANDROID_VR', 'TV', 'IOS'];
+const TTL = 90 * 60 * 1000;
 const cache = new Map();
-const TTL = 4 * 60 * 60 * 1000;
 
-export function forget(id) { cache.delete(id); }
+let client = null;
+let booting = null;
 
-export async function resolve(id) {
-  const hit = cache.get(id);
-  if (hit && Date.now() - hit.at < TTL) return hit;
-  const y = await session();
-  let pot = null;
-  try { pot = await (await getMinter()).mintAsWebsafeString(id); } catch (_) {}
-  let err;
-  for (const client of CLIENTS) {
-    try {
-      const info = await y.getBasicInfo(id, { client });
-      const sd = info.streaming_data;
-      if (!sd) throw new Error('no data');
-      const audio = (sd.adaptive_formats ?? []).filter((f) => f.has_audio && !f.has_video);
-      const fmt = audio.sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0] ?? (sd.formats ?? [])[0];
-      if (!fmt) throw new Error('no format');
-      let url = await fmt.decipher(y.session.player);
-      if (pot) url += `&pot=${encodeURIComponent(pot)}`;
-      const e = { url, ua: USER_AGENT, at: Date.now() };
-      cache.set(id, e);
-      return e;
-    } catch (e) { err = e; }
+async function yt() {
+  if (client) return client;
+  if (!booting) {
+    booting = Innertube.create({ retrieve_player: true, generate_session_locally: true })
+      .then((c) => {
+        client = c;
+        return c;
+      })
+      .finally(() => {
+        booting = null;
+      });
   }
-  throw err ?? new Error('fail');
+  return booting;
+}
+
+export function forget(id) {
+  cache.delete(id);
 }
 
 export async function search(q) {
-  const y = await session();
-  const r = await y.search(q, { type: 'video' });
-  return (r.videos ?? []).slice(0, 20).map((v) => ({
-    id: v.id,
-    title: v.title?.toString() ?? 'Untitled',
-    artist: v.author?.name ?? 'Unknown',
-    artwork: v.thumbnails?.[0]?.url ?? null,
-    artworkLarge: v.thumbnails?.at(-1)?.url ?? null,
-    durationSec: v.duration?.seconds ?? null,
-  }));
+  const c = await yt();
+  const res = await c.search(q, { type: 'video' });
+  const items = (res.results ?? []).filter((i) => i.type === 'Video' && i.id);
+  return items.slice(0, 30).map((i) => {
+    const thumbs = i.thumbnails ?? [];
+    return {
+      id: i.id,
+      title: i.title?.text ?? i.title ?? '',
+      artist: i.author?.name ?? '',
+      durationSec: i.duration?.seconds ?? null,
+      artwork: thumbs[0]?.url ?? null,
+      artworkLarge: thumbs[thumbs.length - 1]?.url ?? null,
+    };
+  });
+}
+
+export async function resolve(id) {
+  const hit = cache.get(id);
+  if (hit && hit.exp > Date.now()) return { url: hit.url, ua: hit.ua };
+
+  const c = await yt();
+  let last;
+
+  for (const cl of CLIENTS) {
+    try {
+      const info = await c.getInfo(id, cl);
+      const formats = (info.streaming_data?.adaptive_formats ?? []).filter(
+        (f) => f.has_audio && !f.has_video
+      );
+      if (!formats.length) throw new Error('no audio');
+      formats.sort((a, b) => b.bitrate - a.bitrate);
+      const f = formats[0];
+      const url = f.decipher ? f.decipher(c.session.player) : f.url;
+      if (!url) throw new Error('no url');
+      const ua = c.session.context?.client?.userAgent ?? UA_FALLBACK;
+      cache.set(id, { url, ua, exp: Date.now() + TTL });
+      return { url, ua };
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last ?? new Error('resolve failed');
 }
