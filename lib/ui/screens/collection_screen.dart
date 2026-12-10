@@ -36,13 +36,9 @@ class CollectionScreen extends StatefulWidget {
     this.playContext,
   });
   
-static Future<List<Track>> _playlistTracks(String id) => id.startsWith('saavn:')
-      ? SaavnApi().playlistTracks(id.substring(6))
-      : AudiusApi().playlistTracks(id);
+static Future<List<Track>> _playlistTracks(String id) => Catalog().playlistTracks(id);
 
-  static Future<List<Track>> _artistTracks(String id) => id.startsWith('saavn:')
-      ? SaavnApi().artistTracks(id.substring(6))
-      : AudiusApi().artistTracks(id);
+  static Future<List<Track>> _artistTracks(Artist a) => Catalog().artistTracks(a);
   
   factory CollectionScreen.remote(Collection c) => CollectionScreen._(
         kind: CollectionKind.remote,
@@ -66,7 +62,7 @@ static Future<List<Track>> _playlistTracks(String id) => id.startsWith('saavn:')
         title: artist.name,
         subtitle: artist.followers > 0 ? '${compactNumber(artist.followers)} followers' : 'Artist',
         artworkUrl: artist.avatarUrl,
-       load: () => _artistTracks(artist.id),
+      load: () => _artistTracks(artist),
         artist: artist,
         playContext: PlayContext(
           type: PlayContextType.artist,
