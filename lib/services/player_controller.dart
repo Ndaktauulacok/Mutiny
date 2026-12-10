@@ -12,6 +12,7 @@ import '../models/models.dart';
 import 'audius_api.dart';
 import 'saavn_api.dart';
 import 'library_store.dart';
+import 'yt_api.dart';
 
 enum RepeatState { off, all, one }
 
@@ -164,6 +165,9 @@ class PlayerController extends ChangeNotifier {
       extras: {'track': jsonEncode(t.toJson())},
     );
     if (t.isLocal) return AudioSource.file(t.uri, tag: tag);
+    if (t.source == TrackSource.youtube) {
+      return AudioSource.uri(Uri.parse(t.uri), tag: tag, headers: YtApi.headers);
+    }
     return AudioSource.uri(Uri.parse(t.uri), tag: tag);
   }
 
@@ -211,6 +215,7 @@ class PlayerController extends ChangeNotifier {
         await player.setLoopMode(LoopMode.off);
       }
       final fresh = await Future.wait(order.map((t) async {
+        if (t.source == TrackSource.youtube) return t.copyWith(uri: YtApi.streamUrl(t.id));
         if (t.source != TrackSource.saavn) return t;
         try {
           return await SaavnApi().trackById(t.id) ?? t;

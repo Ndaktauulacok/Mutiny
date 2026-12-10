@@ -1,7 +1,7 @@
 import '../models/models.dart';
 import 'audius_api.dart';
 import 'saavn_api.dart';
-
+import 'yt_api.dart';
 /// Every remote source, merged into one result list.
 ///
 /// Audius is legal and independent; JioSaavn is the wide catalog. A dead
@@ -9,11 +9,12 @@ import 'saavn_api.dart';
 class Catalog {
   final _audius = AudiusApi();
   final _saavn = SaavnApi();
-
-  Future<List<Track>> searchTracks(String query) async {
+  final _yt = YtApi();
+ Future<List<Track>> searchTracks(String query) async {
     final lists = await Future.wait([
-      _saavn.searchTracks(query).then<List<Track>>((v) => v, onError: (_) => const []),
-      _audius.searchTracks(query).then<List<Track>>((v) => v, onError: (_) => const []),
+      _yt.search(query).then<List<Track>>((v) => v, onError: (_) => const <Track>[]),
+      _saavn.searchTracks(query).then<List<Track>>((v) => v, onError: (_) => const <Track>[]),
+      _audius.searchTracks(query).then<List<Track>>((v) => v, onError: (_) => const <Track>[]),
     ]);
     return _merge(lists);
   }

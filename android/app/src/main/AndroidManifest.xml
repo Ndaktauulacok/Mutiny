@@ -7,6 +7,7 @@
     <!-- In-app updates: install a newer Mutiny APK downloaded from GitHub -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
+        android:usesCleartextTraffic="true"
         android:label="Mutiny"
         android:usesCleartextTraffic="true"
         android:name="${applicationName}"

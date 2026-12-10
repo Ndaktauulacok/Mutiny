@@ -66,20 +66,10 @@ export async function resolve(id) {
 
 export async function search(q) {
   const y = await session();
-  try {
-    const r = await y.music.search(q, { type: 'song' });
-    const s = (r.songs ?? []).slice(0, 20).map((v) => ({
-      id: v.id, title: v.title,
-      artist: (v.artists ?? []).map((a) => a.name).join(', ') || 'Unknown',
-      artwork: v.thumbnails?.[0]?.url ?? null,
-      artworkLarge: v.thumbnails?.at(-1)?.url ?? null,
-      durationSec: v.duration?.seconds ?? null,
-    }));
-    if (s.length) return s;
-  } catch (_) {}
   const r = await y.search(q, { type: 'video' });
   return (r.videos ?? []).slice(0, 20).map((v) => ({
-    id: v.id, title: v.title?.toString() ?? 'Untitled',
+    id: v.id,
+    title: v.title?.toString() ?? 'Untitled',
     artist: v.author?.name ?? 'Unknown',
     artwork: v.thumbnails?.[0]?.url ?? null,
     artworkLarge: v.thumbnails?.at(-1)?.url ?? null,

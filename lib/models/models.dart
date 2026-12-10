@@ -1,7 +1,7 @@
 /// Core data types shared by every screen.
 library;
 
-enum TrackSource { audius, radio, local, saavn }
+enum TrackSource { audius, radio, local, saavn, youtube }
 
 class Track {
   final String id;
@@ -39,7 +39,20 @@ class Track {
   bool get isLive => source == TrackSource.radio;
   bool get isLocal => source == TrackSource.local;
   String? get bestArtwork => artworkLargeUrl ?? artworkUrl;
-
+Track copyWith({String? uri, String? title, String? artist}) => Track(
+        id: id,
+        title: title ?? this.title,
+        artist: artist ?? this.artist,
+        uri: uri ?? this.uri,
+        source: source,
+        artistId: artistId,
+        artworkUrl: artworkUrl,
+        artworkLargeUrl: artworkLargeUrl,
+        durationSec: durationSec,
+        genre: genre,
+        playCount: playCount,
+        permalink: permalink,
+      );
   /// Unique across sources, so an Audius id can never clash with a station id.
   String get key => '${source.name}:$id';
 
