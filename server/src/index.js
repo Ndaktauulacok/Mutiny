@@ -37,8 +37,8 @@ app.get('/stream/:id', async (req, res) => {
 
   for (let i = 0; i < 2; i++) {
     let e;
-    try { e = await resolve(id); } catch { return res.status(502).json({ error: 'resolve' }); }
-
+  try { e = await resolve(id); } catch (err) { return res.status(502).json({ error: 'resolve: ' + String(err) }); }
+    
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 20_000);
     let up;
@@ -49,10 +49,11 @@ app.get('/stream/:id', async (req, res) => {
           referer: 'https://www.youtube.com/',
           ...(range ? { range } : {}),
         },
-        signal: ac.signal,
+       signal: ac.signal,
       });
-    } catch {
+    } catch (err) {
       clearTimeout(timer);
+      console.log('fetch gagal:', String(err));
       forget(id);
       continue;
     }
@@ -72,9 +73,10 @@ app.get('/stream/:id', async (req, res) => {
     }
     if (!up.headers.get('accept-ranges')) res.set('accept-ranges', 'bytes');
     if (!up.body) return res.end();
-    Readable.fromWeb(up.body).pipe(res);
+   Readable.fromWeb(up.body).pipe(res);
     return;
   }
+  if (!res.writableEnded) res.status(502).json({ error: 'upstream' });
 });
 
 app.listen(process.env.PORT || 8080, () => console.log('up'));
