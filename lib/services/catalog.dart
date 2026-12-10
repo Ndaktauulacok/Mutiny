@@ -55,7 +55,28 @@ class Catalog {
   }
 
   Future<List<Track>> playlistTracks(String id) async =>
-      id.startsWith('saavn:') ? _saavn.playlistTracks(id.substring(6)) : _audius.playlistTracks(id);
+      id.startsWith('saavn:') ? _saavn.playlistTracks(id) : _audius.playlistTracks(id);
+
+  /// Artist songs. Falls back to a name search so a bad id never empties
+  /// the page.
+  Future<List<Track>> artistTracks(Artist a, {int limit = 50}) async {
+    if (a.id.startsWith('saavn:')) {
+      try {
+        final list = await _saavn.artistTracks(a.id, limit: limit);
+        if (list.isNotEmpty) return list;
+      } catch (_) {}
+      try {
+        return await _saavn.searchTracks(a.name);
+      } catch (_) {
+        return const [];
+      }
+    }
+    try {
+      final list = await _audius.artistTracks(a.id);
+      if (list.isNotEmpty) return list;
+    } catch (_) {}
+    return const [];
+  }
 
   static String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
