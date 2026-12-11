@@ -226,6 +226,10 @@ export async function resolve(id) {
       if (!url) throw new Error('no url');
 
       const ua = c.session.context?.client?.userAgent ?? UA_FALLBACK;
+      if (cache.size > 300) {
+        const oldest = [...cache.entries()].sort((a, b) => a[1].exp - b[1].exp)[0];
+        if (oldest) cache.delete(oldest[0]);
+      }
       cache.set(id, { url, ua, exp: Date.now() + TTL });
       return { url, ua };
     } catch (e) {
