@@ -64,8 +64,15 @@ export async function resolve(id) {
       );
       if (!formats.length) throw new Error('no audio');
       formats.sort((a, b) => b.bitrate - a.bitrate);
-      const f = formats[0];
-      const url = f.decipher ? f.decipher(c.session.player) : f.url;
+      let url;
+      for (const f of formats.slice(0, 3)) {
+        try {
+          url = f.decipher ? await f.decipher(c.session.player) : f.url;
+        } catch {
+          url = f.url;
+        }
+        if (url) break;
+      }
       if (!url) throw new Error('no url');
       const ua = c.session.context?.client?.userAgent ?? UA_FALLBACK;
       cache.set(id, { url, ua, exp: Date.now() + TTL });
