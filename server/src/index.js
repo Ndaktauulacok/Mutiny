@@ -34,6 +34,14 @@ app.get('/search', async (req, res) => {
     res.status(502).json({ error: String(e) });
   }
 });
+app.get('/debug/:id', async (req, res) => {
+  try {
+    const e = await resolve(req.params.id);
+    res.json({ ok: true, ua: e.ua, head: e.url.slice(0, 120) });
+  } catch (err) {
+    res.json({ ok: false, error: String(err) });
+  }
+});
 
 app.get('/stream/:id', async (req, res) => {
   const id = req.params.id;
