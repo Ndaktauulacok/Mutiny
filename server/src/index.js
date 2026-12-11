@@ -1,7 +1,7 @@
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { Readable } from 'node:stream';
-import { resolve, forget, search } from './innertube.js';
+import { resolve, forget, search, warm } from './innertube.js';
 
 const app = express();
 const KEY = process.env.MUTINY_KEY || '';
