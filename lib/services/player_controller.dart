@@ -630,6 +630,7 @@ int_consecutiveErrors = 0;
         _lastRecentKey = key;
         library.addRecent(_current!);
       }
+    unawaited(_prefetchNext());
       _consecutiveErrors = 0;
     }
     notifyListeners();
