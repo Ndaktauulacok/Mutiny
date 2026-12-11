@@ -10,6 +10,9 @@ const UA_FALLBACK =
 const TTL = 90 * 60 * 1000;
 const cache = new Map();
 
+// Penapis "Songs" pada carian YouTube Music: hanya trek album rasmi.
+const SONGS = 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D';
+
 let client = null;
 let booting = null;
 
@@ -32,47 +35,114 @@ export function forget(id) {
   cache.delete(id);
 }
 
+// ---------------------------------------------------------------- search
+
+function collect(node, out) {
+  if (!node || typeof node !== 'object') return;
+  if (node.musicResponsiveListItemRenderer) out.push(node.musicResponsiveListItemRenderer);
+  for (const k in node) collect(node[k], out);
+}
+
+function toSeconds(text) {
+  const parts = String(text).split(':').map(Number);
+  if (!parts.length || parts.some((n) => Number.isNaN(n))) return null;
+  return parts.reduce((a, b) => a * 60 + b, 0);
+}
+
+function parseMusicItem(r) {
+  try {
+    const cols = r.flexColumns ?? [];
+    const title = (cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [])
+      .map((x) => x.text)
+      .join('')
+      .trim();
+    const artist = (cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [])
+      .map((x) => x.text)
+      .filter((t) => t !== ' • ' && t.trim() !== '')
+      .join(', ')
+      .trim();
+    const id =
+      r.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer
+        ?.playNavigationEndpoint?.watchEndpoint?.videoId ?? r.playlistItemData?.videoId;
+    if (!id || !title) return null;
+    const thumbs = r.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails ?? [];
+    return {
+      id,
+      title,
+      artist: artist || 'Unknown artist',
+      durationSec: toSeconds(
+        r.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs?.[0]?.text ?? ''
+      ),
+      artwork: thumbs[0]?.url ?? null,
+      artworkLarge: thumbs[thumbs.length - 1]?.url ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function musicSearch(c, q) {
+  const res = await c.actions.execute('/search', {
+    query: q,
+    params: SONGS,
+    client: 'YTMUSIC',
+  });
+  const items = [];
+  collect(res?.data ?? res, items);
+  return items.map(parseMusicItem).filter(Boolean).slice(0, 30);
+}
+
+// ---------------------------------------------------------- fallback
+
 const JUNK =
   /(karaoke|instrumental|slowed|reverb|nightcore|sped ?up|8d|mashup|tiktok|1 ?hour|10 ?hour|loop|ringtone)/;
 
-async function rawSearch(c, q) {
+async function videoSearch(c, q) {
   const res = await c.search(q, { type: 'video' });
   const list = res.videos ?? res.results ?? [];
-  return list.filter((i) => i.id && (i.type === 'Video' || i.type === 'CompactVideo'));
+  return list
+    .filter((i) => i.id && (i.type === 'Video' || i.type === 'CompactVideo'))
+    .map((i) => ({
+      id: i.id,
+      title: i.title?.text ?? `${i.title ?? ''}`,
+      artist: i.author?.name ?? '',
+      durationSec: i.duration?.seconds ?? null,
+      artwork: i.thumbnails?.[0]?.url ?? null,
+      artworkLarge: i.thumbnails?.[i.thumbnails.length - 1]?.url ?? null,
+    }));
 }
 
 export async function search(q) {
   const c = await yt();
 
-  // Dua carian serentak: satu biasa, satu bias ke arah audio rasmi.
-  const [plain, official] = await Promise.all([
-    rawSearch(c, q).catch(() => []),
-    rawSearch(c, `${q} official audio`).catch(() => []),
-  ]);
+  let items = [];
+  try {
+    items = await musicSearch(c, q);
+  } catch (e) {
+    console.log('music search gagal:', String(e));
+  }
 
+  // Katalog rasmi tak cukup? Tambah carian video sebagai sandaran.
+  if (items.length < 3) {
+    try {
+      items = items.concat(await videoSearch(c, `${q} official audio`));
+    } catch (e) {
+      console.log('video search gagal:', String(e));
+    }
+  }
+
+  const seen = new Set();
   const score = (i) => {
-    const author = (i.author?.name ?? '').toLowerCase();
-    const title = `${i.title?.text ?? ''}`.toLowerCase();
-    const dur = i.duration?.seconds ?? 0;
+    const title = (i.title ?? '').toLowerCase();
     let s = 0;
-
-    // Saluran "- Topic" ialah katalog album rasmi YouTube Music.
-    if (author.endsWith(' - topic')) s += 200;
-    if (/official (audio|music video|video)/.test(title)) s += 60;
-    if (/\bofficial\b/.test(author)) s += 40;
+    if (JUNK.test(title)) s -= 60;
     if (/lyric/.test(title)) s -= 20;
-    if (JUNK.test(title) || JUNK.test(author)) s -= 60;
-    if (dur >= 90 && dur <= 480) s += 10;
-    if (dur >= 900) s -= 40;
-    // Saluran artis sendiri biasanya muat naik "Artis - Tajuk".
-    const artist = author.replace(/ - topic$/, '');
-    if (artist && title.includes(artist)) s += 30;
-
+    if (i.durationSec && i.durationSec >= 90 && i.durationSec <= 480) s += 10;
+    if (i.durationSec && i.durationSec >= 900) s -= 40;
     return s;
   };
 
-  const seen = new Set();
-  return [...official, ...plain]
+  return items
     .filter((i) => {
       if (seen.has(i.id)) return false;
       seen.add(i.id);
@@ -81,18 +151,10 @@ export async function search(q) {
     .map((i) => ({ i, s: score(i) }))
     .sort((a, b) => b.s - a.s)
     .slice(0, 30)
-    .map(({ i }) => {
-      const thumbs = i.thumbnails ?? [];
-      return {
-        id: i.id,
-        title: i.title?.text ?? `${i.title ?? ''}`,
-        artist: i.author?.name ?? '',
-        durationSec: i.duration?.seconds ?? null,
-        artwork: thumbs[0]?.url ?? null,
-        artworkLarge: thumbs[thumbs.length - 1]?.url ?? null,
-      };
-    });
+    .map(({ i }) => i);
 }
+
+// ---------------------------------------------------------------- stream
 
 export async function resolve(id) {
   const hit = cache.get(id);
