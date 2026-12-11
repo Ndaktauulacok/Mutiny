@@ -10,10 +10,8 @@ class YtApi {
     defaultValue: 'https://mutiny-sbzj.onrender.com',
   );
 
-  static const key = String.fromEnvironment(
-    'MUTINY_KEY',
-    defaultValue: 'd0c2d858852889bfe03333a2988e54e9',
-  );
+  // Datang dari --dart-define masa build, bukan tertulis dalam APK.
+  static const key = String.fromEnvironment('MUTINY_KEY');
 
   static Map<String, String> get headers =>
       key.isEmpty ? const {} : {'x-mutiny-key': key};
@@ -39,10 +37,12 @@ class YtApi {
   static Track? _parse(Map<String, dynamic> j) {
     final id = j['id'] as String?;
     if (id == null || id.isEmpty) return null;
+    final title = cleanTitle('${j['title'] ?? ''}');
+    if (title.isEmpty) return null;
     final artist = (j['artist'] as String?)?.trim();
     return Track(
       id: id,
-      title: cleanTitle('${j['title'] ?? ''}'),
+      title: title,
       artist: (artist == null || artist.isEmpty) ? 'Unknown artist' : artist,
       artworkUrl: j['artwork'] as String?,
       artworkLargeUrl: j['artworkLarge'] as String?,
@@ -57,6 +57,12 @@ class YtApi {
     caseSensitive: false,
   );
 
-  static String cleanTitle(String s) =>
-      s.replaceAll(_noise, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  // Buang "- Topic" di hujung nama penyanyi/channel.
+  static final _topic = RegExp(r'\s*-\s*topic$', caseSensitive: false);
+
+  static String cleanTitle(String s) {
+    var out = s.replaceAll(_noise, '');
+    out = out.replaceAll(_topic, '');
+    return out.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
 }
