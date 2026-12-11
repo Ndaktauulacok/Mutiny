@@ -12,13 +12,18 @@ let minterAt = 0;
 const MINTER_TTL = 6 * 60 * 60 * 1000;
 
 const UA = {
-  TVHTML5_SIMPLY_EMBEDDED_PLAYER: 'Mozilla/5.0 (PlayStation; PlayStation 4/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko)',
-  WEB_EMBEDDED_PLAYER: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-  ANDROID_VR: 'com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip',
+  TVHTML5_SIMPLY_EMBEDDED_PLAYER:
+    'Mozilla/5.0 (PlayStation; PlayStation 4/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+  WEB_EMBEDDED_PLAYER:
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  ANDROID_VR:
+    'com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip',
   IOS: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
   TV: 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version',
-  MWEB: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
-  YTMUSIC: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  MWEB:
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+  YTMUSIC:
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
 };
 
 export async function session() {
@@ -76,15 +81,18 @@ async function getMinter() {
   return minter;
 }
 
-// Client yang secara sejarah TAK perlukan PO token dulu.
-const CLIENTS = ['ANDROID_VR', 'IOS', 'MWEB'];
+// Klien yang paling jarang disekat. TVHTML5 dulu; ANDROID_VR/IOS/MWEB sebagai ganti.
+const CLIENTS = ['TVHTML5_SIMPLY_EMBEDDED_PLAYER', 'ANDROID_VR', 'IOS', 'MWEB'];
 
 const cache = new Map();
-const TTL = 4 * 60 * 60 * 1000;
+const TTL = 30 * 60 * 1000;
 const MAX = 500;
 
 export function forget(id) {
   cache.delete(id);
+  // Token yang dipakai hasilkan URL mati itu pun patut dibuang.
+  minter = null;
+  minterAt = 0;
 }
 
 function evict() {
@@ -109,10 +117,10 @@ export async function resolve(id) {
   }
 
   const errs = [];
-  for (const client of [...CLIENTS, null]) {
-    const tag = client ?? 'default';
+  for (const client of CLIENTS) {
+    const tag = client;
     try {
-      const info = client ? await y.getBasicInfo(id, { client }) : await y.getInfo(id);
+      const info = await y.getBasicInfo(id, { client });
       const sd = info.streaming_data;
       if (!sd) throw new Error('no streaming_data');
 
@@ -151,28 +159,61 @@ export async function warm() {
   }
 }
 
-export async function search(q) {
-  const y = await session();
-  try {
-    const r = await y.music.search(q, { type: 'song' });
-    const songs = (r.songs ?? []).slice(0, 20).map((v) => ({
-      id: v.id,
-      title: v.title,
-      artist: (v.artists ?? []).map((a) => a.name).join(', ') || 'Unknown artist',
-      artwork: v.thumbnails?.[0]?.url ?? null,
-      artworkLarge: v.thumbnails?.at(-1)?.url ?? null,
-      durationSec: v.duration?.seconds ?? null,
-    }));
-    if (songs.length) return songs;
-  } catch (_) {}
+// Baca teks daripada string ATAU objek Text youtubei.js.
+const asText = (v) => {
+  if (!v) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v.text === 'string') return v.text;
+  if (Array.isArray(v.runs)) return v.runs.map((r) => r.text ?? '').join('');
+  return '';
+};
 
-  const r = await y.search(q, { type: 'video' });
-  return (r.videos ?? []).slice(0, 20).map((v) => ({
-    id: v.id,
-    title: v.title?.toString() ?? 'Untitled',
-    artist: v.author?.name ?? 'Unknown artist',
+const mapItem = (v) => {
+  const id = v.id ?? v.video_id ?? v.endpoint?.payload?.videoId;
+  if (!id) return null;
+  return {
+    id,
+    title: asText(v.title) || 'Untitled',
+    artist:
+      (v.artists ?? []).map((a) => asText(a.name ?? a)).filter(Boolean).join(', ') ||
+      asText(v.author?.name) ||
+      'Unknown artist',
     artwork: v.thumbnails?.[0]?.url ?? null,
     artworkLarge: v.thumbnails?.at(-1)?.url ?? null,
     durationSec: v.duration?.seconds ?? null,
-  }));
+  };
+};
+
+// Buang Shorts dan mix panjang.
+const okLength = (s) =>
+  s.durationSec == null || (s.durationSec >= 30 && s.durationSec <= 900);
+
+// Channel Topic / tajuk Official = rakaman asli, bukan cover.
+const score = (s) =>
+  (/topic/i.test(s.artist) ? 3 : 0) + (/official/i.test(s.title) ? 1 : 0);
+
+export async function search(q) {
+  const y = await session();
+  let out = [];
+
+  try {
+    const r = await y.music.search(q, { type: 'song' });
+    out = (r.songs ?? []).map(mapItem).filter(Boolean);
+  } catch (e) {
+    console.log('music search gagal:', String(e));
+  }
+
+  if (out.length < 5) {
+    try {
+      const r = await y.search(q, { type: 'video' });
+      out = [...out, ...(r.videos ?? []).map(mapItem).filter(Boolean)];
+    } catch (e) {
+      console.log('video search gagal:', String(e));
+    }
+  }
+
+  return out
+    .filter(okLength)
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, 20);
 }
