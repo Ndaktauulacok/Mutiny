@@ -15,6 +15,7 @@ app.get('/health', (_q, r) => r.json({ ok: true }));
 app.use((req, res, next) => {
   res.set('Access-Control-Allow-Origin', '*');
   res.set('Access-Control-Allow-Headers', 'range,x-mutiny-key');
+  res.set('Access-Control-Expose-Headers', 'content-length,content-range,accept-ranges');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   const given = req.get('x-mutiny-key') ?? req.query.key;
   if (KEY && given !== KEY) return res.status(401).json({ error: 'no' });
@@ -43,7 +44,7 @@ app.get('/stream/:id', async (req, res) => {
   try { e = await resolve(id); } catch (err) { return res.status(502).json({ error: 'resolve: ' + String(err) }); }
     
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 20_000);
+   const timer = setTimeout(() => ac.abort(), i === 0 ? 8_000 : 20_000);
     let up;
     try {
       up = await fetch(e.url, {
