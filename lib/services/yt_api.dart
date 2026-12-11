@@ -7,12 +7,12 @@ import '../models/models.dart';
 class YtApi {
   static const baseUrl = String.fromEnvironment(
     'YT_BASE',
-    defaultValue: 'http://10.0.2.2:8080',
+    defaultValue: 'https://mutiny-sbzj.onrender.com',
   );
 
   static const key = String.fromEnvironment(
     'MUTINY_KEY',
-    defaultValue: '',
+    defaultValue: 'd0c2d858852889bfe03333a2988e54e9',
   );
 
   static Map<String, String> get headers =>
