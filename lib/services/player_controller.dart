@@ -86,9 +86,7 @@ class PlayerController extends ChangeNotifier {
       await res.stream.drain<void>();
     } catch (_) {}
   }
- unawaited(_prefetchNext());
-   int_consecutiveErrors = 0;
-    }
+int_consecutiveErrors = 0;
   String? _contextName;
 
   // ------------------------------------------------------- remote (Connect)
