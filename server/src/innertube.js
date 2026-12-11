@@ -32,26 +32,52 @@ export function forget(id) {
   cache.delete(id);
 }
 
+const JUNK =
+  /(karaoke|instrumental|slowed|reverb|nightcore|sped ?up|8d|mashup|tiktok|1 ?hour|10 ?hour|loop|ringtone)/;
+
+async function rawSearch(c, q) {
+  const res = await c.search(q, { type: 'video' });
+  const list = res.videos ?? res.results ?? [];
+  return list.filter((i) => i.id && (i.type === 'Video' || i.type === 'CompactVideo'));
+}
+
 export async function search(q) {
   const c = await yt();
-  const res = await c.search(q, { type: 'video' });
-  const items = (res.results ?? []).filter((i) => i.type === 'Video' && i.id);
+
+  // Dua carian serentak: satu biasa, satu bias ke arah audio rasmi.
+  const [plain, official] = await Promise.all([
+    rawSearch(c, q).catch(() => []),
+    rawSearch(c, `${q} official audio`).catch(() => []),
+  ]);
 
   const score = (i) => {
     const author = (i.author?.name ?? '').toLowerCase();
     const title = `${i.title?.text ?? ''}`.toLowerCase();
     const dur = i.duration?.seconds ?? 0;
     let s = 0;
-    if (author.endsWith(' - topic')) s += 120;
-    if (/official (audio|music video|video)/.test(title)) s += 40;
-    if (/lyric/.test(title)) s -= 15;
-    if (/(cover|karaoke|slowed|reverb|remix|8d|nightcore|sped up)/.test(title)) s -= 30;
-    if (dur > 60 && dur < 480) s += 15;
-    if (dur >= 900) s -= 35;
+
+    // Saluran "- Topic" ialah katalog album rasmi YouTube Music.
+    if (author.endsWith(' - topic')) s += 200;
+    if (/official (audio|music video|video)/.test(title)) s += 60;
+    if (/\bofficial\b/.test(author)) s += 40;
+    if (/lyric/.test(title)) s -= 20;
+    if (JUNK.test(title) || JUNK.test(author)) s -= 60;
+    if (dur >= 90 && dur <= 480) s += 10;
+    if (dur >= 900) s -= 40;
+    // Saluran artis sendiri biasanya muat naik "Artis - Tajuk".
+    const artist = author.replace(/ - topic$/, '');
+    if (artist && title.includes(artist)) s += 30;
+
     return s;
   };
 
-  return items
+  const seen = new Set();
+  return [...official, ...plain]
+    .filter((i) => {
+      if (seen.has(i.id)) return false;
+      seen.add(i.id);
+      return true;
+    })
     .map((i) => ({ i, s: score(i) }))
     .sort((a, b) => b.s - a.s)
     .slice(0, 30)
@@ -59,7 +85,7 @@ export async function search(q) {
       const thumbs = i.thumbnails ?? [];
       return {
         id: i.id,
-        title: i.title?.text ?? i.title ?? '',
+        title: i.title?.text ?? `${i.title ?? ''}`,
         artist: i.author?.name ?? '',
         durationSec: i.duration?.seconds ?? null,
         artwork: thumbs[0]?.url ?? null,
@@ -91,7 +117,7 @@ export async function resolve(id) {
       }
 
       const formats = (info.streaming_data?.adaptive_formats ?? []).filter(
-        (f) => f.has_audio && !f.has_video
+        (f) => f.hasAudio ?? (f.has_audio && !f.has_video)
       );
       if (!formats.length) throw new Error('no audio');
       formats.sort((a, b) => b.bitrate - a.bitrate);
