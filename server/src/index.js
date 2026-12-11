@@ -56,7 +56,7 @@ app.get('/stream/:id', async (req, res) => {
     }
 
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), i === 0 ? 8_000 : 20_000);
+    const timer = setTimeout(() => ac.abort(), i === 0 ? 15_000 : 30_000);
     let up;
     try {
       up = await fetch(e.url, {
