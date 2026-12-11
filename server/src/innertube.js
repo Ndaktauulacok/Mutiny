@@ -54,31 +54,49 @@ export async function resolve(id) {
   if (hit && hit.exp > Date.now()) return { url: hit.url, ua: hit.ua };
 
   const c = await yt();
+  try {
+    if (!c.session.player) await c.getPlayer?.();
+  } catch (e) {
+    console.log('player gagal:', String(e));
+  }
+
   let last;
 
   for (const cl of CLIENTS) {
     try {
-      const info = await c.getInfo(id, cl);
+      let info;
+      try {
+        info = await c.getInfo(id, { client: cl });
+      } catch {
+        info = await c.getInfo(id, cl);
+      }
+
       const formats = (info.streaming_data?.adaptive_formats ?? []).filter(
         (f) => f.has_audio && !f.has_video
       );
       if (!formats.length) throw new Error('no audio');
       formats.sort((a, b) => b.bitrate - a.bitrate);
-      let url;
-      for (const f of formats.slice(0, 3)) {
-        try {
-          url = f.decipher ? await f.decipher(c.session.player) : f.url;
-        } catch {
-          url = f.url;
+
+      let url = formats.find((f) => !f.decipher && f.url)?.url ?? null;
+      if (!url) {
+        for (const f of formats.slice(0, 3)) {
+          try {
+            url = f.decipher ? await f.decipher(c.session.player) : f.url;
+          } catch (e) {
+            console.log('decipher gagal:', String(e));
+            url = f.url;
+          }
+          if (url) break;
         }
-        if (url) break;
       }
       if (!url) throw new Error('no url');
+
       const ua = c.session.context?.client?.userAgent ?? UA_FALLBACK;
       cache.set(id, { url, ua, exp: Date.now() + TTL });
       return { url, ua };
     } catch (e) {
       last = e;
+      console.log('client', cl, 'gagal:', String(e));
     }
   }
   throw last ?? new Error('resolve failed');
