@@ -232,8 +232,8 @@ class PlayerController extends ChangeNotifier {
           .timeout(const Duration(seconds: 20));
       unawaited(player.play());
       await load;
-    } on PlayerInterruptedException {
-      // A newer play request replaced this one.
+    } on TimeoutException {
+      onMessage?.call('Server lambat bangun. Tekan play sekali lagi.');
     } catch (e) {
       onMessage?.call("Couldn't play that right now");
     }
