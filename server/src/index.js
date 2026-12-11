@@ -11,8 +11,11 @@ process.on('unhandledRejection', (e) => console.log('unhandled:', String(e)));
 app.set('trust proxy', 1);
 app.use(rateLimit({ windowMs: 60_000, limit: 300 }));
 
-// Terbuka, tiada key. Cron dan app guna ini untuk bangunkan server.
-app.get('/health', (_q, r) => r.json({ ok: true }));
+// Terbuka, tiada key. Cron guna ini untuk bangunkan server.
+app.get('/health', (_q, r) => {
+  r.json({ ok: true });
+  warm().catch(() => {});
+});
 
 app.use((req, res, next) => {
   res.set('Access-Control-Allow-Origin', '*');
@@ -34,6 +37,7 @@ app.get('/search', async (req, res) => {
     res.status(502).json({ error: String(e) });
   }
 });
+
 app.get('/debug/:id', async (req, res) => {
   try {
     const e = await resolve(req.params.id);
@@ -47,11 +51,13 @@ app.get('/stream/:id', async (req, res) => {
   const id = req.params.id;
   const range = req.get('range');
 
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 3; i++) {
     let e;
     try {
       e = await resolve(id);
     } catch (err) {
+      forget(id);
+      if (i < 2) continue;
       return res.status(502).json({ error: 'resolve: ' + String(err) });
     }
 
@@ -74,15 +80,15 @@ app.get('/stream/:id', async (req, res) => {
       continue;
     }
     clearTimeout(timer);
-    res.on('close', () => {
-      if (!res.writableEnded) ac.abort();
-    });
 
     if (up.status === 403 || up.status === 410) {
       forget(id);
-      if (i === 0) continue;
-      return res.status(502).json({ error: '403' });
+      continue;
     }
+
+    res.on('close', () => {
+      if (!res.writableEnded) ac.abort();
+    });
 
     res.status(up.status);
     for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
