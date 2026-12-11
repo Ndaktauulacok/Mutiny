@@ -223,11 +223,13 @@ class PlayerController extends ChangeNotifier {
           return t;
         }
       }));
-      final load = player.setAudioSources(
-        fresh.map(sourceFor).toList(),
-        initialIndex: start,
-        preload: false,
-      );
+    final load = player
+          .setAudioSources(
+            fresh.map(sourceFor).toList(),
+            initialIndex: start,
+            preload: false,
+          )
+          .timeout(const Duration(seconds: 20));
       unawaited(player.play());
       await load;
     } on PlayerInterruptedException {
