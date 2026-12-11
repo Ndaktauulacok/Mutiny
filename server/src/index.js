@@ -9,9 +9,11 @@ const KEY = process.env.MUTINY_KEY || '';
 process.on('unhandledRejection', (e) => console.log('unhandled:', String(e)));
 
 app.set('trust proxy', 1);
-app.use(rateLimit({ windowMs: 60_000, limit: 120 }));
-// Terbuka, tiada key. Cron guna ini.
+app.use(rateLimit({ windowMs: 60_000, limit: 300 }));
+
+// Terbuka, tiada key. Cron dan app guna ini untuk bangunkan server.
 app.get('/health', (_q, r) => r.json({ ok: true }));
+
 app.use((req, res, next) => {
   res.set('Access-Control-Allow-Origin', '*');
   res.set('Access-Control-Allow-Headers', 'range,x-mutiny-key');
@@ -21,8 +23,6 @@ app.use((req, res, next) => {
   if (KEY && given !== KEY) return res.status(401).json({ error: 'no' });
   next();
 });
-
-
 
 app.get('/search', async (req, res) => {
   const q = String(req.query.q ?? '').trim();
@@ -41,10 +41,14 @@ app.get('/stream/:id', async (req, res) => {
 
   for (let i = 0; i < 2; i++) {
     let e;
-  try { e = await resolve(id); } catch (err) { return res.status(502).json({ error: 'resolve: ' + String(err) }); }
-    
+    try {
+      e = await resolve(id);
+    } catch (err) {
+      return res.status(502).json({ error: 'resolve: ' + String(err) });
+    }
+
     const ac = new AbortController();
-   const timer = setTimeout(() => ac.abort(), i === 0 ? 8_000 : 20_000);
+    const timer = setTimeout(() => ac.abort(), i === 0 ? 8_000 : 20_000);
     let up;
     try {
       up = await fetch(e.url, {
@@ -53,7 +57,7 @@ app.get('/stream/:id', async (req, res) => {
           referer: 'https://www.youtube.com/',
           ...(range ? { range } : {}),
         },
-       signal: ac.signal,
+        signal: ac.signal,
       });
     } catch (err) {
       clearTimeout(timer);
@@ -62,7 +66,9 @@ app.get('/stream/:id', async (req, res) => {
       continue;
     }
     clearTimeout(timer);
-    res.on('close', () => { if (!res.writableEnded) ac.abort(); });
+    res.on('close', () => {
+      if (!res.writableEnded) ac.abort();
+    });
 
     if (up.status === 403 || up.status === 410) {
       forget(id);
@@ -76,8 +82,9 @@ app.get('/stream/:id', async (req, res) => {
       if (v) res.set(h, v);
     }
     if (!up.headers.get('accept-ranges')) res.set('accept-ranges', 'bytes');
+    res.set('Cache-Control', 'public, max-age=3600');
     if (!up.body) return res.end();
-   Readable.fromWeb(up.body).pipe(res);
+    Readable.fromWeb(up.body).pipe(res);
     return;
   }
   if (!res.writableEnded) res.status(502).json({ error: 'upstream' });
