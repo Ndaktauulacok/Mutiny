@@ -235,3 +235,12 @@ export async function resolve(id) {
   }
   throw last ?? new Error('resolve failed');
 }
+export async function warm() {
+  const c = await yt();
+  try {
+    if (!c.session.player) await c.getPlayer?.();
+  } catch (e) {
+    console.log('warm player gagal:', String(e));
+  }
+  console.log('innertube sedia');
+}
