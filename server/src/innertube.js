@@ -32,6 +32,18 @@ export async function session() {
   }
   return yt;
 }
+// Carian lagu wajib klien YTMUSIC. Klien WEB tak boleh guna yt.music.
+let ytMusic;
+export async function musicSession() {
+  if (!ytMusic) {
+    ytMusic = await Innertube.create({
+      client_type: 'YTMUSIC',
+      retrieve_player: false,
+      cache: new UniversalCache(true),
+    });
+  }
+  return ytMusic;
+}
 
 async function getMinter() {
   if (minter && Date.now() - minterAt < MINTER_TTL) return minter;
@@ -184,36 +196,74 @@ const mapItem = (v) => {
   };
 };
 
-// Buang Shorts dan mix panjang.
 const okLength = (s) =>
   s.durationSec == null || (s.durationSec >= 30 && s.durationSec <= 900);
 
-// Channel Topic / tajuk Official = rakaman asli, bukan cover.
-const score = (s) =>
-  (/topic/i.test(s.artist) ? 3 : 0) + (/official/i.test(s.title) ? 1 : 0);
+// Kata yang menandakan bukan rakaman asli. Hanya dikira kalau pengguna
+// sendiri tak taip kata itu.
+const NOISE_WORDS =
+  /(cover|sped\s*up|speed\s*up|slowed|reverb|nightcore|8d|karaoke|instrumental|tribute|bootleg|mashup|remix|live|acoustic|tiktok)/i;
+
+const isNoise = (s, ql) => {
+  const m = s.title.match(NOISE_WORDS);
+  if (!m) return false;
+  return !ql.includes(m[0].toLowerCase());
+};
+
+// Channel Topic = rakaman label. Nama channel rawak = muat naik orang biasa.
+const score = (s) => {
+  let n = 0;
+  if (/topic/i.test(s.artist)) n += 3;
+  if (/official/i.test(s.title)) n += 1;
+  if (/^[a-z0-9._-]{10,}$/i.test(s.artist)) n -= 1;
+  return n;
+};
+
+// Buang pendua: tajuk+penyanyi sama, simpan yang skor tertinggi.
+function dedupe(list) {
+  const best = new Map();
+  for (const s of list) {
+    const k = `${s.title.toLowerCase()}|${s.artist.toLowerCase()}`;
+    const prev = best.get(k);
+    if (!prev || score(s) > score(prev)) best.set(k, s);
+  }
+  return [...best.values()];
+}
 
 export async function search(q) {
-  const y = await session();
-  let out = [];
+  const ql = q.toLowerCase();
+  const songs = [];
+  const vids = [];
 
   try {
-    const r = await y.music.search(q, { type: 'song' });
-    out = (r.songs ?? []).map(mapItem).filter(Boolean);
+    const m = await musicSession();
+    const r = await m.music.search(q, { type: 'song' });
+    songs.push(...(r.songs ?? []).map(mapItem).filter(Boolean));
   } catch (e) {
     console.log('music search gagal:', String(e));
   }
 
-  if (out.length < 5) {
+  if (songs.length < 5) {
     try {
+      const y = await session();
       const r = await y.search(q, { type: 'video' });
-      out = [...out, ...(r.videos ?? []).map(mapItem).filter(Boolean)];
+      vids.push(...(r.videos ?? []).map(mapItem).filter(Boolean));
     } catch (e) {
       console.log('video search gagal:', String(e));
     }
   }
 
-  return out
-    .filter(okLength)
-    .sort((a, b) => score(b) - score(a))
-    .slice(0, 20);
+  const keep = (s) => okLength(s) && !isNoise(s, ql);
+
+  // Dua senarai berasingan. Lagu rasmi YT Music sentiasa di atas video,
+  // tidak dicampur dan disusun semula.
+  let pool = [
+    ...dedupe(songs.filter(keep)).sort((a, b) => score(b) - score(a)),
+    ...dedupe(vids.filter(keep)),
+  ];
+
+  // Kalau tapisan buang terlalu banyak, longgarkan.
+  if (pool.length < 5) pool = dedupe([...songs, ...vids].filter(okLength));
+
+  return pool.slice(0, 20);
 }
