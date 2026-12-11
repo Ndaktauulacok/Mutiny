@@ -44,35 +44,62 @@ function collect(node, out) {
 }
 
 function toSeconds(text) {
-  const parts = String(text).split(':').map(Number);
-  if (!parts.length || parts.some((n) => Number.isNaN(n))) return null;
+  const t = String(text).trim();
+  if (!t) return null;
+  const parts = t.split(':').map(Number);
+  if (parts.some((n) => Number.isNaN(n))) return null;
   return parts.reduce((a, b) => a * 60 + b, 0);
 }
+
+const DURATION = /^\d{1,2}:\d{2}(:\d{2})?$/;
 
 function parseMusicItem(r) {
   try {
     const cols = r.flexColumns ?? [];
+
     const title = (cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [])
       .map((x) => x.text)
       .join('')
       .trim();
-    const artist = (cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [])
-      .map((x) => x.text)
-      .filter((t) => t !== ' • ' && t.trim() !== '')
-      .join(', ')
-      .trim();
+    if (!title) return null;
+
+    // Lajur kedua bercampur: artis • album • durasi.
+    // Hanya pautan saluran (browseId bermula "UC") ialah artis.
+    const sub = cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [];
+    const artists = [];
+    let durationSec = null;
+
+    for (const run of sub) {
+      const t = (run.text ?? '').trim();
+      if (!t || t === '•') continue;
+      if (DURATION.test(t)) {
+        durationSec = toSeconds(t);
+        continue;
+      }
+      const browseId = run.navigationEndpoint?.browseEndpoint?.browseId ?? '';
+      if (browseId.startsWith('UC')) artists.push(t);
+    }
+    if (!artists.length) {
+      const first = (sub[0]?.text ?? '').trim();
+      if (first) artists.push(first);
+    }
+    if (durationSec == null) {
+      durationSec = toSeconds(
+        r.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs?.[0]?.text ?? ''
+      );
+    }
+
     const id =
       r.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer
         ?.playNavigationEndpoint?.watchEndpoint?.videoId ?? r.playlistItemData?.videoId;
-    if (!id || !title) return null;
+    if (!id) return null;
+
     const thumbs = r.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails ?? [];
     return {
       id,
       title,
-      artist: artist || 'Unknown artist',
-      durationSec: toSeconds(
-        r.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs?.[0]?.text ?? ''
-      ),
+      artist: artists.join(', '),
+      durationSec,
       artwork: thumbs[0]?.url ?? null,
       artworkLarge: thumbs[thumbs.length - 1]?.url ?? null,
     };
@@ -95,7 +122,7 @@ async function musicSearch(c, q) {
 // ---------------------------------------------------------- fallback
 
 const JUNK =
-  /(karaoke|instrumental|slowed|reverb|nightcore|sped ?up|8d|mashup|tiktok|1 ?hour|10 ?hour|loop|ringtone)/;
+  /(karaoke|instrumental|slowed|reverb|nightcore|hardtekk|phonk|sped ?up|speed ?up|8d|mashup|tiktok|1 ?hour|10 ?hour|loop|ringtone)/;
 
 async function videoSearch(c, q) {
   const res = await c.search(q, { type: 'video' });
