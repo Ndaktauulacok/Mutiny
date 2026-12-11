@@ -82,4 +82,9 @@ app.get('/stream/:id', async (req, res) => {
   if (!res.writableEnded) res.status(502).json({ error: 'upstream' });
 });
 
-app.listen(process.env.PORT || 8080, () => console.log('up'));
+const PORT = process.env.PORT || 8080;
+app.listen(PORT, () => {
+  console.log('up on ' + PORT);
+  warm().catch((e) => console.log('warm gagal:', String(e)));
+  setInterval(() => warm().catch(() => {}), 10 * 60 * 1000);
+});
