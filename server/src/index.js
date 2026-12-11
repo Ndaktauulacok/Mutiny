@@ -37,7 +37,22 @@ app.get('/search', async (req, res) => {
     res.status(502).json({ error: String(e) });
   }
 });
-
+app.get('/debug-search', async (req, res) => {
+  const q = String(req.query.q ?? '').trim();
+  if (!q) return res.json({ error: 'no q' });
+  try {
+    const m = await musicSession();
+    const r = await m.music.search(q, { type: 'song' });
+    const songs = (r.songs ?? []).slice(0, 5).map((v) => ({
+      id: v.id,
+      title: String(v.title ?? ''),
+      artist: (v.artists ?? []).map((a) => String(a.name ?? '')).join(', '),
+    }));
+    res.json({ ok: true, count: (r.songs ?? []).length, songs });
+  } catch (e) {
+    res.json({ ok: false, error: String(e) });
+  }
+});
 app.get('/debug/:id', async (req, res) => {
   try {
     const e = await resolve(req.params.id);
