@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:http/http.dart' as http;
 
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
@@ -68,7 +69,26 @@ class PlayerController extends ChangeNotifier {
   Track? _current;
   Duration _lastPosition = Duration.zero;
   String? _lastRecentKey;
-  int _consecutiveErrors = 0;
+  final _prefetched = <String>{};
+
+  Future<void> _prefetchNext() async {
+    if (_remote != null) return;
+    final q = localQueue;
+    final i = localQueueIndex;
+    if (i + 1 >= q.length) return;
+    final next = q[i + 1];
+    if (next.source != TrackSource.youtube) return;
+    if (!_prefetched.add(next.id)) return;
+    try {
+      final req = http.Request('GET', Uri.parse(YtApi.streamUrl(next.id)))
+        ..headers.addAll({...YtApi.headers, 'range': 'bytes=0-1'});
+      final res = await req.send().timeout(const Duration(seconds: 25));
+      await res.stream.drain<void>();
+    } catch (_) {}
+  }
+ unawaited(_prefetchNext());
+   int_consecutiveErrors = 0;
+    }
   String? _contextName;
 
   // ------------------------------------------------------- remote (Connect)
