@@ -6,6 +6,8 @@ import { resolve, forget, search } from './innertube.js';
 const app = express();
 const KEY = process.env.MUTINY_KEY || '';
 
+process.on('unhandledRejection', (e) => console.log('unhandled:', String(e)));
+
 app.set('trust proxy', 1);
 app.use(rateLimit({ windowMs: 60_000, limit: 120 }));
 
