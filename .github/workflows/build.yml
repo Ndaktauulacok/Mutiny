@@ -1,10 +1,5 @@
 name: Build Mutiny
 
-# Every push to main:
-#   1. builds the iPhone (.ipa), Android (.apk) and Windows (.zip) apps,
-#      versioned 1.0.<run number>;
-#   2. publishes them as a GitHub Release, which Mutiny checks for updates.
-# Can also be started by hand from the Actions tab.
 on:
   push:
     branches: [main]
@@ -13,8 +8,6 @@ on:
 permissions:
   contents: write
 
-# One build at a time, in push order, so releases come out in order and the
-# newest one is always marked "latest".
 concurrency:
   group: mutiny-release
   cancel-in-progress: false
@@ -22,6 +15,7 @@ concurrency:
 env:
   FLUTTER_VERSION: "3.50.1"
   BUILD_ARGS: --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }}
+  MUTINY_KEY: ${{ secrets.MUTINY_KEY }}
 
 jobs:
   ios:
@@ -37,7 +31,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Build iOS app (no code signing)
-        run: flutter build ios --release --no-codesign ${{ env.BUILD_ARGS }}
+        run: flutter build ios --release --no-codesign ${{ env.BUILD_ARGS }} --dart-define=MUTINY_KEY=${{ env.MUTINY_KEY }}
       - name: Package as .ipa
         run: |
           mkdir -p Payload
@@ -52,8 +46,6 @@ jobs:
     name: Android (.apk)
     runs-on: ubuntu-latest
     env:
-      # Repo secrets (Settings → Secrets and variables → Actions).
-      # With them every APK has the same signature, so it installs as an update.
       HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
@@ -79,7 +71,7 @@ jobs:
         if: env.HAS_KEY != 'true'
         run: echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set, APK is signed with a temporary debug key and won't update older installs."
       - run: flutter pub get
-      - run: flutter build apk --release ${{ env.BUILD_ARGS }}
+      - run: flutter build apk --release ${{ env.BUILD_ARGS }} --dart-define=MUTINY_KEY=${{ env.MUTINY_KEY }}
       - run: cp build/app/outputs/flutter-apk/app-release.apk Mutiny-Android.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -97,7 +89,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build windows --release ${{ env.BUILD_ARGS }}
+      - run: flutter build windows --release ${{ env.BUILD_ARGS }} --dart-define=MUTINY_KEY=${{ env.MUTINY_KEY }}
       - name: Zip the app folder
         shell: pwsh
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Mutiny-Windows.zip
@@ -109,8 +101,6 @@ jobs:
   release:
     name: Publish release
     needs: [ios, android, windows]
-    # Publish even if one platform failed (e.g. GitHub had no free Mac),
-    # as long as Android built, so the in-app updater still gets the update.
     if: ${{ !cancelled() && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
