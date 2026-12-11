@@ -10,7 +10,8 @@ process.on('unhandledRejection', (e) => console.log('unhandled:', String(e)));
 
 app.set('trust proxy', 1);
 app.use(rateLimit({ windowMs: 60_000, limit: 120 }));
-
+// Terbuka, tiada key. Cron guna ini.
+app.get('/health', (_q, r) => r.json({ ok: true }));
 app.use((req, res, next) => {
   res.set('Access-Control-Allow-Origin', '*');
   res.set('Access-Control-Allow-Headers', 'range,x-mutiny-key');
@@ -20,7 +21,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/health', (_q, r) => r.json({ ok: true }));
+
 
 app.get('/search', async (req, res) => {
   const q = String(req.query.q ?? '').trim();
