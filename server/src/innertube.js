@@ -77,15 +77,7 @@ async function getMinter() {
 }
 
 // Client yang secara sejarah TAK perlukan PO token dulu.
-const CLIENTS = [
-  'TVHTML5_SIMPLY_EMBEDDED_PLAYER',
-  'WEB_EMBEDDED_PLAYER',
-  'ANDROID_VR',
-  'IOS',
-  'TV',
-  'MWEB',
-  'YTMUSIC',
-];
+const CLIENTS = ['ANDROID_VR', 'IOS', 'MWEB'];
 
 const cache = new Map();
 const TTL = 4 * 60 * 60 * 1000;
@@ -117,9 +109,10 @@ export async function resolve(id) {
   }
 
   const errs = [];
-  for (const client of CLIENTS) {
+  for (const client of [...CLIENTS, null]) {
+    const tag = client ?? 'default';
     try {
-      const info = await y.getBasicInfo(id, { client });
+      const info = client ? await y.getBasicInfo(id, { client }) : await y.getInfo(id);
       const sd = info.streaming_data;
       if (!sd) throw new Error('no streaming_data');
 
@@ -139,11 +132,11 @@ export async function resolve(id) {
       const entry = { url, ua: UA[client] ?? USER_AGENT, at: Date.now() };
       cache.set(id, entry);
       evict();
-      console.log('ok via', client, fmt.mime_type);
+      console.log('ok via', tag, fmt.mime_type);
       return entry;
     } catch (e) {
-      errs.push(`${client}: ${String(e)}`);
-      console.log('client gagal:', client, String(e));
+      errs.push(`${tag}: ${String(e)}`);
+      console.log('client gagal:', tag, String(e));
     }
   }
   throw new Error(errs.join(' | '));
