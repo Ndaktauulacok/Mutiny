@@ -36,17 +36,36 @@ export async function search(q) {
   const c = await yt();
   const res = await c.search(q, { type: 'video' });
   const items = (res.results ?? []).filter((i) => i.type === 'Video' && i.id);
-  return items.slice(0, 30).map((i) => {
-    const thumbs = i.thumbnails ?? [];
-    return {
-      id: i.id,
-      title: i.title?.text ?? i.title ?? '',
-      artist: i.author?.name ?? '',
-      durationSec: i.duration?.seconds ?? null,
-      artwork: thumbs[0]?.url ?? null,
-      artworkLarge: thumbs[thumbs.length - 1]?.url ?? null,
-    };
-  });
+
+  const score = (i) => {
+    const author = (i.author?.name ?? '').toLowerCase();
+    const title = `${i.title?.text ?? ''}`.toLowerCase();
+    const dur = i.duration?.seconds ?? 0;
+    let s = 0;
+    if (author.endsWith(' - topic')) s += 120;
+    if (/official (audio|music video|video)/.test(title)) s += 40;
+    if (/lyric/.test(title)) s -= 15;
+    if (/(cover|karaoke|slowed|reverb|remix|8d|nightcore|sped up)/.test(title)) s -= 30;
+    if (dur > 60 && dur < 480) s += 15;
+    if (dur >= 900) s -= 35;
+    return s;
+  };
+
+  return items
+    .map((i) => ({ i, s: score(i) }))
+    .sort((a, b) => b.s - a.s)
+    .slice(0, 30)
+    .map(({ i }) => {
+      const thumbs = i.thumbnails ?? [];
+      return {
+        id: i.id,
+        title: i.title?.text ?? i.title ?? '',
+        artist: i.author?.name ?? '',
+        durationSec: i.duration?.seconds ?? null,
+        artwork: thumbs[0]?.url ?? null,
+        artworkLarge: thumbs[thumbs.length - 1]?.url ?? null,
+      };
+    });
 }
 
 export async function resolve(id) {
